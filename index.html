@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <title>マイ辞書DB</title>
 <meta name="theme-color" content="#1f5f4a"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="マイ辞書"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<link rel="manifest" href="manifest.json"><link rel="apple-touch-icon" href="icon-180.png">
+<link rel="manifest" href="manifest.json"><link rel="apple-touch-icon" href="icon-180.png?v=2">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <style>
@@ -124,6 +124,13 @@ dialog img{max-width:100%;max-height:80vh}
     </div>
     <p class="note" id="setMsg"></p>
   </div>
+  <div class="card">
+    <b>🗂 分類の管理</b>
+    <p class="note">最初から入っている大分類も、自分で登録した分類も、ここで削除できます。登録済みの項目がある分類は、先にその項目を削除か付け替えしてから消せます。</p>
+    <div id="catList"></div>
+    <button id="catClean" class="ghost" style="width:100%;margin-top:10px">使っていない分類をまとめて削除</button>
+    <p class="note" id="catMsg"></p>
+  </div>
   <div class="card note">
     バージョン：<span id="verSet"></span>
   </div>
@@ -141,7 +148,7 @@ dialog img{max-width:100%;max-height:80vh}
   <button data-v="set">設定</button>
 </nav>
 <script>
-const VERSION="v1.0 2026-12-10";
+const VERSION="v1.2 2026-12-10";
 document.getElementById("ver").textContent=VERSION;
 const KEY="jisho-db-v1";
 const PRESET_MAJOR=["行政","税金","保険","仕事","お金","家","健康","買い物","旅行","その他"];
@@ -258,7 +265,25 @@ function show(v){
 }
 document.querySelector(".tabs").onclick=e=>{if(e.target.dataset.v)show(e.target.dataset.v)};
 db.settings=db.settings||{folder:"",days:7,last:""};
-function renderSet(){
+function renderCats(){
+  const nItems=(m,n)=>db.items.filter(i=>i.major===m&&(n===undefined||i.minor===n)).length;
+  $("catList").innerHTML=db.majors.length?db.majors.map(m=>{
+    const mn=db.minors[m]||[];
+    return `<div style="border-top:1px solid var(--line);padding:8px 0"><div class="row"><b style="flex:1">${esc(m)} <span class="note">（${nItems(m)}件）</span></b><button class="ghost" data-dm="${esc(m)}">削除</button></div>`
+     +(mn.length?`<div class="chips">${mn.map(n=>`<span class="chip">${esc(n)}（${nItems(m,n)}）<b data-dn="${esc(n)}" data-of="${esc(m)}" style="margin-left:6px;color:var(--warn)">×</b></span>`).join("")}</div>`:"")+`</div>`}).join(""):'<p class="note">大分類はありません。登録画面で入力すると自動で溜まります。</p>';
+}
+$("catList").onclick=e=>{const t=e.target,msg=$("catMsg");
+  if(t.dataset.dm!==undefined){const m=t.dataset.dm,c=db.items.filter(i=>i.major===m).length;
+    if(c){msg.textContent=`「${m}」は${c}件の項目で使用中のため削除できません`;return}
+    db.majors=db.majors.filter(x=>x!==m);delete db.minors[m];persist();msg.textContent=`「${m}」を削除しました`;renderCats()}
+  else if(t.dataset.dn!==undefined){const n=t.dataset.dn,m=t.dataset.of,c=db.items.filter(i=>i.major===m&&i.minor===n).length;
+    if(c){msg.textContent=`「${m} ＞ ${n}」は${c}件の項目で使用中のため削除できません`;return}
+    db.minors[m]=(db.minors[m]||[]).filter(x=>x!==n);persist();msg.textContent=`小分類「${n}」を削除しました`;renderCats()}};
+$("catClean").onclick=()=>{let a=0,b=0;
+  for(const m of [...db.majors]){db.minors[m]=(db.minors[m]||[]).filter(n=>{const u=db.items.some(i=>i.major===m&&i.minor===n);if(!u)b++;return u});
+    if(!db.items.some(i=>i.major===m)){db.majors=db.majors.filter(x=>x!==m);delete db.minors[m];a++}}
+  persist();$("catMsg").textContent=`未使用の大分類 ${a}個、小分類 ${b}個を削除しました`;renderCats()};
+function renderSet(){renderCats();
   $("setFolder").value=db.settings.folder||"";$("setDays").value=String(db.settings.days??7);
   $("setLast").textContent=db.settings.last?fmt(db.settings.last):"まだ記録がありません";
   $("verSet").textContent=VERSION;

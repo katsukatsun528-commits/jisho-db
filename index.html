@@ -1,0 +1,283 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>マイ辞書DB</title>
+<meta name="theme-color" content="#1f5f4a"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="マイ辞書"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="manifest" href="manifest.json"><link rel="apple-touch-icon" href="icon-180.png">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+:root{--bg:#f4f1ea;--card:#fff;--ink:#222;--sub:#777;--acc:#1f5f4a;--line:#e2ddd0;--warn:#b5472b}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 -apple-system,"Hiragino Sans",sans-serif;padding-bottom:calc(80px + env(safe-area-inset-bottom))}
+header{position:sticky;top:0;background:var(--acc);color:#fff;padding:calc(10px + env(safe-area-inset-top)) 14px 10px;z-index:5;display:flex;justify-content:space-between;align-items:baseline}
+header h1{font-size:18px;margin:0}
+header small{opacity:.8;font-size:11px}
+main{padding:12px;max-width:640px;margin:auto}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px;margin-bottom:10px}
+label{display:block;font-size:12px;color:var(--sub);margin:10px 0 3px}
+input,textarea,select{width:100%;font:inherit;padding:10px;border:1px solid var(--line);border-radius:8px;background:#fff}
+textarea{min-height:120px}
+button{font:inherit;border:0;border-radius:10px;padding:10px 14px;background:var(--acc);color:#fff}
+button.ghost{background:#e9e5d8;color:var(--ink)}
+button.del{background:var(--warn)}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}
+.chip{background:#e9e5d8;border-radius:999px;padding:4px 12px;font-size:13px}
+.chip.on{background:var(--acc);color:#fff}
+.row{display:flex;gap:8px;align-items:center}
+.tabs{position:fixed;bottom:0;left:0;right:0;display:flex;background:#fff;border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
+.tabs button{flex:1;background:none;color:var(--sub);border-radius:0;padding:12px 4px;font-size:13px}
+.tabs button.on{color:var(--acc);font-weight:700}
+.tag{font-size:11px;color:var(--acc)}
+.item h3{margin:2px 0;font-size:16px}
+.item p{margin:4px 0;color:#444;white-space:pre-wrap;font-size:14px}
+.thumbs{display:flex;gap:6px;flex-wrap:wrap}
+.thumbs img{width:72px;height:72px;object-fit:cover;border-radius:8px;border:1px solid var(--line)}
+.thumbs .x{position:relative}
+.thumbs .x b{position:absolute;top:-6px;right:-6px;background:var(--warn);color:#fff;border-radius:50%;width:20px;height:20px;text-align:center;font-size:12px;line-height:20px}
+pre{background:#f0ede4;padding:10px;border-radius:8px;overflow:auto;font-size:12px;max-height:240px}
+.note{font-size:12px;color:var(--sub)}
+.hide{display:none}
+dialog{border:0;border-radius:12px;max-width:92vw;padding:8px}
+dialog img{max-width:100%;max-height:80vh}
+</style>
+</head>
+<body>
+<header><h1>📖 マイ辞書DB</h1><small id="ver"></small></header>
+<main>
+<section id="v-add">
+  <div class="card">
+    <div id="editTag" class="tag hide">編集中</div>
+    <label>大分類（入力すると履歴から選べます。新しい名前は自動で登録）</label>
+    <input id="major" list="majorList" placeholder="例：行政" autocomplete="off">
+    <datalist id="majorList"></datalist>
+    <div id="majorChips" class="chips"></div>
+    <label>小分類（選んだ大分類の中の履歴から選べます）</label>
+    <input id="minor" list="minorList" placeholder="例：住民票" autocomplete="off">
+    <datalist id="minorList"></datalist>
+    <div id="minorChips" class="chips"></div>
+    <label>備考・検索キーワード（別名・略称・読みなど、検索に引っかけたい言葉を自由に）</label>
+    <input id="memo" placeholder="例：じゅうみんひょう、転入、転出">
+    <label>タイトル（見出し）</label>
+    <input id="title" placeholder="例：住民票の取り方">
+    <label>詳細（自由記入）</label>
+    <textarea id="body" placeholder="自由にメモ"></textarea>
+    <label>添付資料（写真・画像：iCloud等から選択、社名などの名前も付けられます）</label>
+    <input id="att" type="file" accept="image/*" multiple>
+    <input id="attName" placeholder="添付の名前（例：○○社 見積書）" style="margin-top:6px">
+    <div id="thumbs" class="thumbs" style="margin-top:8px"></div>
+    <div class="row" style="margin-top:12px">
+      <button id="save" style="flex:1">保存</button>
+      <button id="cancel" class="ghost hide">編集をやめる</button>
+    </div>
+  </div>
+</section>
+
+<section id="v-list" class="hide">
+  <div class="card">
+    <input id="q" placeholder="🔍 検索（タイトル・詳細・添付名）">
+    <div class="row" style="margin-top:8px">
+      <select id="selMajor"></select>
+      <select id="selMinor"></select>
+    </div>
+  </div>
+  <div id="items"></div>
+</section>
+
+<section id="v-bk" class="hide">
+  <div class="card">
+    <b>バックアップ（iCloud Driveへ保存）</b>
+    <p class="note">ボタンを押すと共有画面が開きます。「“ファイル”に保存」→ iCloud Drive の保存先フォルダーを選んでください。</p>
+    <button id="bkJson" style="width:100%;margin-top:6px">💾 完全バックアップ（写真つき・復元用）</button>
+    <button id="bkXlsx" class="ghost" style="width:100%;margin-top:8px">📊 Excelで書き出し（大分類ごとにシート）</button>
+    <p class="note">Excelは全データを累積した表で、大分類ごとにシートが分かれます。写真は含まれません（添付名のみ）。写真も残すには完全バックアップを使います。</p>
+    <p class="note" id="bkMsg"></p>
+  </div>
+  <div class="card">
+    <b>復元</b>
+    <p class="note">完全バックアップ（.json）を選ぶと、今のデータを置き換えます。</p>
+    <input id="restoreFile" type="file" accept=".json,application/json">
+    <button id="restoreGo" class="del hide" style="margin-top:8px;width:100%"></button>
+    <p class="note" id="stat"></p>
+  </div>
+</section>
+<section id="v-set" class="hide">
+  <div class="card">
+    <b>⚙ バックアップ設定</b>
+    <label>バックアップ先フォルダー名（メモ）</label>
+    <input id="setFolder" placeholder="例：iCloud Drive / マイ辞書DB / バックアップ">
+    <p class="note">iPhoneのWebアプリは、フォルダーを自動で記憶して直接書き込むことができません。そのため、ここは「どこに保存するか」の控えです。バックアップのたびに、共有画面の「“ファイル”に保存」でこのフォルダーを選びます。</p>
+    <label>バックアップを促す間隔</label>
+    <select id="setDays">
+      <option value="0">促さない</option>
+      <option value="1">毎日</option>
+      <option value="7">1週間ごと</option>
+      <option value="14">2週間ごと</option>
+      <option value="30">1か月ごと</option>
+    </select>
+    <label>最後にバックアップした日</label>
+    <div id="setLast" class="note"></div>
+    <div class="row" style="margin-top:10px">
+      <button id="setSave" style="flex:1">設定を保存</button>
+      <button id="setDone" class="ghost">今バックアップした</button>
+    </div>
+    <p class="note" id="setMsg"></p>
+  </div>
+  <div class="card note">
+    バージョン：<span id="verSet"></span>
+  </div>
+</section>
+</main>
+<div id="remind" class="card hide" style="position:fixed;left:12px;right:12px;bottom:calc(64px + env(safe-area-inset-bottom));z-index:6;border-color:var(--warn)">
+  <span id="remindTxt"></span>
+  <div class="row" style="margin-top:6px"><button id="remindGo" style="flex:1">バックアップへ</button><button id="remindX" class="ghost">あとで</button></div>
+</div>
+<dialog id="dlg"><img id="dlgImg" alt=""></dialog>
+<nav class="tabs">
+  <button data-v="add" class="on">＋登録</button>
+  <button data-v="list">一覧</button>
+  <button data-v="bk">バックアップ</button>
+  <button data-v="set">設定</button>
+</nav>
+<script>
+const VERSION="v1.0 2026-12-10";
+document.getElementById("ver").textContent=VERSION;
+const KEY="jisho-db-v1";
+const PRESET_MAJOR=["行政","税金","保険","仕事","お金","家","健康","買い物","旅行","その他"];
+let mem=null;
+let db={majors:[...PRESET_MAJOR],minors:{},items:[]};
+
+const IDB=()=>new Promise((res,rej)=>{const r=indexedDB.open("jisho",1);r.onupgradeneeded=()=>r.result.createObjectStore("kv");r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)});
+async function loadDB(){try{const d=await IDB();const v=await new Promise(res=>{const q=d.transaction("kv").objectStore("kv").get("db");q.onsuccess=()=>res(q.result);q.onerror=()=>res(null)});if(v)db=v}catch(e){}
+  try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch(e){}}
+function persist(){IDB().then(d=>{d.transaction("kv","readwrite").objectStore("kv").put(db,"db")}).catch(()=>alert_("保存できませんでした。プライベートブラウズでは使えません"));return true}
+function alert_(m){document.getElementById("bkMsg").textContent=m;console.warn(m)}
+const $=id=>document.getElementById(id);
+let editId=null,pend=[];
+
+function addHistory(major,minor){
+  if(major&&!db.majors.includes(major))db.majors.push(major);
+  if(major&&minor){db.minors[major]=db.minors[major]||[];if(!db.minors[major].includes(minor))db.minors[major].push(minor)}
+}
+function renderLists(){
+  $("majorList").innerHTML=db.majors.map(m=>`<option value="${esc(m)}">`).join("");
+  $("majorChips").innerHTML=db.majors.map(m=>`<span class="chip ${$("major").value===m?"on":""}" data-m="${esc(m)}">${esc(m)}</span>`).join("");
+  const mj=$("major").value.trim();const mn=db.minors[mj]||[];
+  $("minorList").innerHTML=mn.map(m=>`<option value="${esc(m)}">`).join("");
+  $("minorChips").innerHTML=mn.length?mn.map(m=>`<span class="chip ${$("minor").value===m?"on":""}" data-n="${esc(m)}">${esc(m)}</span>`).join(""):'<span class="note">この大分類の小分類はまだありません（入力すると自動で溜まります）</span>';
+}
+function fmt(s){const d=new Date(s);return isNaN(d)?"":d.getFullYear()+"/"+(d.getMonth()+1)+"/"+d.getDate()+" "+String(d.getHours()).padStart(2,"0")+":"+String(d.getMinutes()).padStart(2,"0")}
+function esc(s){return String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
+$("majorChips").onclick=e=>{const m=e.target.dataset.m;if(m){$("major").value=m;$("minor").value="";renderLists()}};
+$("minorChips").onclick=e=>{const n=e.target.dataset.n;if(n){$("minor").value=n;renderLists()}};
+$("major").oninput=renderLists;$("minor").oninput=renderLists;
+
+function shrink(file){return new Promise(res=>{const r=new FileReader();r.onload=()=>{const im=new Image();im.onload=()=>{const s=Math.min(1,1000/Math.max(im.width,im.height));const c=document.createElement("canvas");c.width=im.width*s;c.height=im.height*s;c.getContext("2d").drawImage(im,0,0,c.width,c.height);res(c.toDataURL("image/jpeg",.6))};im.onerror=()=>res(null);im.src=r.result};r.onerror=()=>res(null);r.readAsDataURL(file)})}
+$("att").onchange=async e=>{
+  for(const f of e.target.files){const d=await shrink(f);if(d)pend.push({name:$("attName").value.trim()||f.name,src:d,orig:f.name})}
+  e.target.value="";$("attName").value="";renderThumbs();
+};
+function renderThumbs(){
+  $("thumbs").innerHTML=pend.map((p,i)=>`<div class="x"><img src="${p.src}" title="${esc(p.name)}"><b data-i="${i}">×</b><div class="note" style="max-width:72px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis">${esc(p.name)}</div><div class="note">${kb(p.src)}</div></div>`).join("");
+}
+function kb(s){return Math.round(s.length*0.75/1024)+"KB"}
+$("thumbs").onclick=e=>{const i=e.target.dataset.i;if(i!==undefined){pend.splice(+i,1);renderThumbs()}};
+
+function resetForm(){editId=null;pend=[];["major","minor","memo","title","body","attName"].forEach(i=>$(i).value="");$("editTag").classList.add("hide");$("cancel").classList.add("hide");renderThumbs();renderLists()}
+$("cancel").onclick=resetForm;
+$("save").onclick=()=>{
+  const major=$("major").value.trim(),minor=$("minor").value.trim(),title=$("title").value.trim();
+  if(!major||!title){alert_("大分類とタイトルは必須です");$("bkMsg").scrollIntoView();return}
+  addHistory(major,minor);
+  const now=new Date().toISOString();
+  if(editId){const it=db.items.find(x=>x.id===editId);Object.assign(it,{major,minor,memo:$("memo").value.trim(),title,body:$("body").value,atts:pend,updated:now})}
+  else db.items.push({id:"i"+Date.now(),major,minor,memo:$("memo").value.trim(),title,body:$("body").value,atts:pend,created:now,updated:now});
+  persist();resetForm();show("list");
+};
+
+let fM="",fN="";
+function renderItems(){
+  const q=$("q").value.trim().toLowerCase();
+  const cnt=(f)=>db.items.filter(f).length;
+  $("selMajor").innerHTML=`<option value="">大分類：すべて</option>`+db.majors.filter(m=>db.items.some(i=>i.major===m)).map(m=>`<option value="${esc(m)}" ${fM===m?"selected":""}>${esc(m)}（${cnt(i=>i.major===m)}）</option>`).join("");
+  const mn=fM?(db.minors[fM]||[]).filter(n=>db.items.some(i=>i.major===fM&&i.minor===n)):[];
+  if(fN&&!mn.includes(fN))fN="";
+  $("selMinor").disabled=!fM;
+  $("selMinor").innerHTML=`<option value="">${fM?"小分類：すべて":"小分類（大分類を先に選択）"}</option>`+mn.map(n=>`<option value="${esc(n)}" ${fN===n?"selected":""}>${esc(n)}（${cnt(i=>i.major===fM&&i.minor===n)}）</option>`).join("");
+  const rows=db.items.filter(i=>(!fM||i.major===fM)&&(!fN||i.minor===fN)&&(!q||[i.title,i.body,i.memo,i.major,i.minor,...(i.atts||[]).map(a=>a.name)].join(" ").toLowerCase().includes(q))).sort((a,b)=>b.updated.localeCompare(a.updated));
+  $("items").innerHTML=rows.length?rows.map(i=>`<div class="card item"><div class="tag">${esc(i.major)}${i.minor?" ＞ "+esc(i.minor):""}</div><h3>${esc(i.title)}</h3>${i.memo?`<div class="note">🔖 ${esc(i.memo)}</div>`:""}<p>${esc(i.body)}</p><div class="note">登録日：${fmt(i.created)}${i.updated!==i.created?" ／ 更新：" +fmt(i.updated):""}</div><div class="thumbs">${(i.atts||[]).map((a,k)=>`<div><img src="${a.src}" data-id="${i.id}" data-k="${k}"><div class="note" style="max-width:72px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis">${esc(a.name)}</div></div>`).join("")}</div><div class="row" style="margin-top:8px"><button class="ghost" data-edit="${i.id}">編集</button><button class="del" data-del="${i.id}">削除</button></div></div>`).join(""):'<p class="note" style="text-align:center">該当する項目がありません</p>';
+}
+$("selMajor").onchange=e=>{fM=e.target.value;fN="";renderItems()};
+$("selMinor").onchange=e=>{fN=e.target.value;renderItems()};
+$("q").oninput=renderItems;
+$("items").onclick=e=>{
+  const t=e.target;
+  if(t.dataset.edit){const it=db.items.find(x=>x.id===t.dataset.edit);editId=it.id;$("major").value=it.major;$("minor").value=it.minor;$("memo").value=it.memo||"";$("title").value=it.title;$("body").value=it.body;pend=[...(it.atts||[])];$("editTag").classList.remove("hide");$("cancel").classList.remove("hide");renderThumbs();renderLists();show("add")}
+  else if(t.dataset.del){if(t.dataset.arm===t.dataset.del){db.items=db.items.filter(x=>x.id!==t.dataset.del);persist();renderItems()}else{t.dataset.arm=t.dataset.del;t.textContent="もう一度押すと削除"}}
+  else if(t.tagName==="IMG"&&t.dataset.id){const it=db.items.find(x=>x.id===t.dataset.id);$("dlgImg").src=it.atts[t.dataset.k].src;$("dlg").showModal()}
+};
+$("dlg").onclick=()=>$("dlg").close();
+
+function p2(n){return String(n).padStart(2,"0")}
+function stamp(){const d=new Date();return d.getFullYear()+p2(d.getMonth()+1)+p2(d.getDate())+"_"+p2(d.getHours())+p2(d.getMinutes())}
+async function saveFile(blob,name){
+  const f=new File([blob],name,{type:blob.type});
+  try{if(navigator.canShare&&navigator.canShare({files:[f]})){await navigator.share({files:[f],title:name});return true}}catch(e){if(e&&e.name==="AbortError")return false}
+  const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),4000);return true}
+function markBackup(){db.settings.last=new Date().toISOString();persist();checkRemind()}
+function rowOf(i){return {"大分類":i.major,"小分類":i.minor||"","備考・検索キーワード":i.memo||"","タイトル":i.title,"詳細":i.body||"","添付名":(i.atts||[]).map(a=>a.name).join(" / "),"登録日":fmt(i.created),"更新日":fmt(i.updated)}}
+function makeXlsx(){
+  if(!window.XLSX)throw new Error("Excel部品を読み込めませんでした。ネットに接続して開き直してください");
+  const wb=XLSX.utils.book_new(),used=new Set(),sorted=[...db.items].sort((a,b)=>a.created.localeCompare(b.created));
+  const add=(name,rows)=>{let n=name.replace(/[:\\\/?*\[\]]/g,"_").slice(0,28)||"シート",k=n,c=2;while(used.has(k))k=n+c++;used.add(k);
+    const ws=XLSX.utils.json_to_sheet(rows.length?rows:[rowOf({major:"",title:"",created:"",updated:""})]);ws["!cols"]=[{wch:14},{wch:14},{wch:22},{wch:26},{wch:50},{wch:22},{wch:16},{wch:16}];XLSX.utils.book_append_sheet(wb,ws,k)};
+  add("全件",sorted.map(rowOf));
+  for(const m of db.majors)if(sorted.some(i=>i.major===m))add(m,sorted.filter(i=>i.major===m).map(rowOf));
+  return new Blob([XLSX.write(wb,{bookType:"xlsx",type:"array"})],{type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"});
+}
+$("bkXlsx").onclick=async()=>{try{if(!db.items.length){$("bkMsg").textContent="まだ登録がありません";return}
+  if(await saveFile(makeXlsx(),"jisho_"+stamp()+".xlsx"))$("bkMsg").textContent="Excelを書き出しました"}catch(e){$("bkMsg").textContent="失敗："+e.message}};
+$("bkJson").onclick=async()=>{try{if(!db.items.length){$("bkMsg").textContent="まだ登録がありません";return}
+  const blob=new Blob([JSON.stringify(db)],{type:"application/json"});
+  if(await saveFile(blob,"jisho_backup_"+stamp()+".json")){markBackup();$("bkMsg").textContent="完全バックアップを保存しました（最終バックアップ日を記録）"}}catch(e){$("bkMsg").textContent="失敗："+e.message}};
+let pendingRestore=null;
+$("restoreFile").onchange=async e=>{const f=e.target.files[0];if(!f)return;
+  try{const d=JSON.parse(await f.text());if(!Array.isArray(d.items)||!Array.isArray(d.majors))throw 0;pendingRestore=d;
+    $("restoreGo").textContent=`${d.items.length}件で今のデータを置き換える（タップで実行）`;$("restoreGo").classList.remove("hide")}
+  catch(err){$("bkMsg").textContent="バックアップファイルの形式が正しくありません"}};
+$("restoreGo").onclick=()=>{if(!pendingRestore)return;db=pendingRestore;db.settings=db.settings||{folder:"",days:7,last:""};persist();pendingRestore=null;$("restoreGo").classList.add("hide");$("restoreFile").value="";renderBk();checkRemind();$("bkMsg").textContent="復元しました"};
+function renderBk(){$("stat").textContent=`登録 ${db.items.length}件 ／ 大分類 ${db.majors.length}個`}
+
+function show(v){
+  if(v==="set")renderSet();
+  for(const x of ["add","list","bk","set"])$("v-"+x).classList.toggle("hide",x!==v);
+  document.querySelectorAll(".tabs button").forEach(b=>b.classList.toggle("on",b.dataset.v===v));
+  if(v==="list")renderItems();if(v==="bk")renderBk();if(v==="add")renderLists();
+  scrollTo(0,0);
+}
+document.querySelector(".tabs").onclick=e=>{if(e.target.dataset.v)show(e.target.dataset.v)};
+db.settings=db.settings||{folder:"",days:7,last:""};
+function renderSet(){
+  $("setFolder").value=db.settings.folder||"";$("setDays").value=String(db.settings.days??7);
+  $("setLast").textContent=db.settings.last?fmt(db.settings.last):"まだ記録がありません";
+  $("verSet").textContent=VERSION;
+}
+$("setSave").onclick=()=>{db.settings.folder=$("setFolder").value.trim();db.settings.days=+$("setDays").value;persist();$("setMsg").textContent="設定を保存しました";checkRemind()};
+$("setDone").onclick=()=>{db.settings.last=new Date().toISOString();persist();renderSet();$("remind").classList.add("hide");$("setMsg").textContent="バックアップ日を記録しました"};
+function checkRemind(){
+  const d=db.settings.days;if(!d||!db.items.length){$("remind").classList.add("hide");return}
+  const last=db.settings.last?new Date(db.settings.last):null;
+  const past=last?Math.floor((Date.now()-last)/864e5):null;
+  if(past===null||past>=d){
+    $("remindTxt").textContent=past===null?"まだバックアップを取っていません。バックアップしませんか？":`最後のバックアップから${past}日たちました。バックアップしませんか？`;
+    $("remind").classList.remove("hide");
+  }else $("remind").classList.add("hide");
+}
+$("remindGo").onclick=()=>{$("remind").classList.add("hide");show("bk")};
+$("remindX").onclick=()=>$("remind").classList.add("hide");
+loadDB().then(()=>{db.settings=db.settings||{folder:"",days:7,last:""};renderLists();checkRemind()});
+if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js").catch(()=>{});
+</script>
+</body>
+</html>

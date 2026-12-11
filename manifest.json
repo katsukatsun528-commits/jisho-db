@@ -1,1 +1,22 @@
-{"name":"マイ辞書DB","short_name":"マイ辞書","start_url":"./","scope":"./","display":"standalone","background_color":"#ffffff","theme_color":"#1f6f8b","icons":[{"src":"icon-192.png?v=4","sizes":"192x192","type":"image/png"},{"src":"icon-512.png?v=4","sizes":"512x512","type":"image/png"}]}
+{
+  "name": "マイ辞書DB",
+  "short_name": "マイ辞書",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#1f6f8b",
+  "lang": "ja",
+  "icons": [
+    {
+      "src": "icon-192.png?v=4",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "icon-512.png?v=4",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}
